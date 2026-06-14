@@ -1,0 +1,606 @@
+import { useState, useEffect } from "react";
+
+const SUPABASE_URL = "https://dujytzzjkpwcmjnwvqbd.supabase.co";
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR1anl0enpqa3B3Y21qbnd2cWJkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzODE1NDUsImV4cCI6MjA5Njk1NzU0NX0.0O9xHE_F1R37ILD9m5ZY-O5tuveeB4VpNipYK-Qfiro";
+
+const db = {
+  async insert(data) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`, "Prefer": "return=representation" },
+      body: JSON.stringify(data),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+  async getAll() {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?order=created_at.desc`, {
+      headers: { "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}` },
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+  async updateStatus(id, status) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings?id=eq.${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}` },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) throw new Error(await res.text());
+  },
+};
+
+const C = {
+  blue:"#4EC9E1",blueDk:"#2AA8BF",blueGlow:"#4EC9E122",
+  charcoal:"#161A1E",panel:"#1E2329",panelLt:"#252B33",
+  border:"#2E3540",borderLt:"#3A4352",wood:"#A0714F",
+  cream:"#F0EBE3",white:"#FFFFFF",muted:"#7A8694",mutedLt:"#9BA8B5",
+  green:"#3DBE7A",red:"#E04F4F",yellow:"#F0B429",overlay:"#000000CC",
+};
+
+const fmtDate=(iso)=>{if(!iso)return"";const[y,m,d]=iso.split("-");return`${m}/${d}/${y}`;};
+const fmtTime=(t)=>{if(!t)return"";const[h,m]=t.split(":");const hr=parseInt(h);return`${hr>12?hr-12:hr||12}:${m}${hr>=12?"pm":"am"}`;};
+
+const PACKAGES=[
+  {id:"peaches",emoji:"🍑",name:"Peaches Golf Party",priceLabel:"$500 min food & bev spend",tag:"Tue–Fri · 11am–4pm",perks:["Available Tue–Fri 11am–4pm (outside operating hours)","$500 minimum spend on food & beverage","Golf Bay pricing at half off (2-hr minimum)","All groups welcome as long as minimums are met","Must book in advance"]},
+  {id:"mario",emoji:"🍄",name:"Mario Party",priceLabel:"$1,000 minimum spend",tag:"Most Popular",perks:["Private event space for two hours","Choose any items from the catering menu","Each item prepared for total head count","Dedicated Gamer Event Host","Plates, napkins & utensils provided"]},
+  {id:"babymario",emoji:"👶",name:"Baby Mario Party",priceLabel:"$45 per gamer · min 10 gamers",tag:"Kids up to 15 yrs",perks:["Unlimited 90-min Game Card for each Gamer","Gaming themed private event room for 2 hrs","Choice of 2 appetizers & 2 entrees for gamers","Additional food for non-gamers at menu price","Dedicated Gamer Event Host","Water & fountain beverages for each Gamer"]},
+  {id:"bowser",emoji:"👾",name:"Bowser Corporate Party",priceLabel:"$47 per person",tag:"Tue · Wed · Thu only",perks:["Available Tuesday, Wednesday, or Thursday","Unlimited 1-hour gaming card per person","Choice of 2 appetizers, 1 salad, 1 entree & 1 flatbread","Team building games available","Plates, napkins & utensils provided"]},
+];
+
+const FOOD_MENU={"Appetizers":[{id:"f1",name:"Queso & Chips",price:12},{id:"f2",name:"Spinach Artichoke Dip",price:13},{id:"f3",name:"Chicken Tenders",price:14},{id:"f4",name:"Mozzarella Sticks",price:11},{id:"f5",name:"Wings (10 pc)",price:16},{id:"f6",name:"Pretzel Bites & Beer Cheese",price:12}],"Salads":[{id:"f7",name:"House Salad",price:10},{id:"f8",name:"Caesar Salad",price:11},{id:"f9",name:"Southwest Salad",price:13}],"Entrees":[{id:"f10",name:"Smash Burger",price:15},{id:"f11",name:"Grilled Chicken Sandwich",price:14},{id:"f12",name:"BBQ Pulled Pork Sandwich",price:14},{id:"f13",name:"Mac & Cheese",price:13},{id:"f14",name:"Fish & Chips",price:16}],"Flatbreads":[{id:"f15",name:"Pepperoni Flatbread",price:14},{id:"f16",name:"BBQ Chicken Flatbread",price:15},{id:"f17",name:"Margherita Flatbread",price:13}],"Beverages":[{id:"f18",name:"Pitcher of Beer (64oz)",price:18},{id:"f19",name:"Bottled Water (case)",price:10},{id:"f20",name:"Soft Drink Station (unlimited)",price:12}]};
+
+const DEMO_BOOKINGS=[
+  {id:1,name:"Jessica R.",email:"jess@email.com",phone:"555-0101",date:"2026-06-20",time:"18:00",guests:"25",occasion:"Birthday Party",pkg:"mario",food:["f1","f2","f10"],status:"pending",notes:"Peanut allergy for 2 guests",alcohol:"Tito's vodka, rosé wine"},
+  {id:2,name:"Marcus T.",email:"mt@corp.com",phone:"555-0188",date:"2026-06-22",time:"14:00",guests:"40",occasion:"Corporate Event",pkg:"bowser",food:["f3","f5","f15","f18"],status:"pending",notes:"",alcohol:""},
+  {id:3,name:"Kayla M.",email:"kayla@mail.com",phone:"555-0133",date:"2026-06-25",time:"16:00",guests:"15",occasion:"Kids Party",pkg:"babymario",food:["f1","f9"],status:"approved",notes:"Superhero theme",alcohol:""},
+  {id:4,name:"Derek S.",email:"d.s@email.com",phone:"555-0177",date:"2026-06-28",time:"20:00",guests:"30",occasion:"Bachelor Party",pkg:"mario",food:["f5","f18","f10"],status:"approved",notes:"",alcohol:"Hennessy, Patron, Modelo"},
+  {id:5,name:"Amy L.",email:"amy@email.com",phone:"555-0122",date:"2026-07-04",time:"11:00",guests:"20",occasion:"Golf Outing",pkg:"peaches",food:["f1","f20"],status:"declined",notes:"",alcohol:""},
+];
+
+const DEFAULT_USERS=[{id:"joshua",name:"Joshua Paris",pin:"7342"},{id:"brian",name:"Brian Amic",pin:"9158"},{id:"tiffany",name:"Tiffany Ciesielski",pin:"2761"}];
+
+const allFoodItems=Object.values(FOOD_MENU).flat();
+const getFoodName=(id)=>allFoodItems.find(f=>f.id===id)?.name||id;
+const getPkgName=(id)=>PACKAGES.find(p=>p.id===id)?.name||id;
+const getFoodPrice=(ids)=>ids.reduce((s,id)=>s+(allFoodItems.find(f=>f.id===id)?.price||0),0);
+const SC={pending:C.yellow,approved:C.green,declined:C.red};
+
+const Btn=({variant="primary",children,style={},...p})=>{
+  const bg=variant==="primary"?`linear-gradient(135deg,${C.blue},${C.blueDk})`:variant==="danger"?C.red:variant==="success"?C.green:"transparent";
+  return <button style={{background:bg,color:variant==="primary"?C.charcoal:variant==="ghost"?C.muted:C.white,border:variant==="ghost"?`1px solid ${C.border}`:"none",borderRadius:8,padding:"11px 22px",cursor:"pointer",fontWeight:700,fontSize:14,letterSpacing:.3,...style}} {...p}>{children}</button>;
+};
+
+const Badge=({status})=><span style={{background:SC[status]+"18",color:SC[status],border:`1px solid ${SC[status]}40`,borderRadius:20,padding:"4px 14px",fontSize:12,fontWeight:700,textTransform:"capitalize",letterSpacing:.5}}>{status}</span>;
+
+const Card=({children,style={}})=><div style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:14,padding:24,marginBottom:16,...style}}>{children}</div>;
+
+const SL=({children})=><div style={{fontSize:11,color:C.blue,fontWeight:700,textTransform:"uppercase",letterSpacing:1.5,marginBottom:20}}>{children}</div>;
+
+const FInput=({label,...p})=>(
+  <div>
+    <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>{label}</label>
+    <input style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:14,outline:"none",boxSizing:"border-box"}} {...p}/>
+  </div>
+);
+
+function Stepper({steps,current}){
+  return(
+    <div style={{display:"flex",alignItems:"center",marginBottom:40}}>
+      {steps.map((label,i)=>{
+        const done=current>i+1,active=current===i+1;
+        return(
+          <div key={i} style={{display:"flex",alignItems:"center",flex:i<steps.length-1?1:"none"}}>
+            <div style={{display:"flex",flexDirection:"column",alignItems:"center"}}>
+              <div style={{width:34,height:34,borderRadius:"50%",background:done?C.green:active?C.blue:C.panelLt,border:`2px solid ${done?C.green:active?C.blue:C.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontWeight:800,fontSize:13,color:done||active?C.charcoal:C.muted,boxShadow:active?`0 0 16px ${C.blue}55`:"none"}}>
+                {done?"✓":i+1}
+              </div>
+              <div style={{fontSize:10,fontWeight:700,color:active?C.blue:C.muted,marginTop:6,textTransform:"uppercase",letterSpacing:.8}}>{label}</div>
+            </div>
+            {i<steps.length-1&&<div style={{flex:1,height:2,background:done?C.green:C.border,margin:"0 8px",marginBottom:20}}/>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CustomerView(){
+  const[step,setStep]=useState(1);
+  const[form,setForm]=useState({name:"",email:"",phone:"",date:"",time:"",guests:"",occasion:"",notes:"",alcohol:""});
+  const[selectedPkg,setSelectedPkg]=useState(null);
+  const[foodItems,setFoodItems]=useState({});
+  const[submitted,setSubmitted]=useState(false);
+  const set=k=>e=>setForm({...form,[k]:e.target.value});
+  const toggleFood=id=>setFoodItems(p=>({...p,[id]:!p[id]}));
+  const foodTotal=allFoodItems.filter(i=>foodItems[i.id]).reduce((s,i)=>s+i.price,0);
+  const[submitting,setSubmitting]=useState(false);
+  const[submitError,setSubmitError]=useState("");
+
+  const handleSubmit=async()=>{
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      const selectedFood=allFoodItems.filter(i=>foodItems[i.id]).map(i=>i.id);
+      await db.insert({
+        name:form.name, email:form.email, phone:form.phone,
+        date:form.date, time:form.time, guests:form.guests,
+        occasion:form.occasion, notes:form.notes, alcohol:form.alcohol,
+        package:selectedPkg, food:selectedFood, status:"pending",
+      });
+      setSubmitted(true);
+    } catch(e) {
+      setSubmitError("Error: " + e.message);
+    }
+    setSubmitting(false);
+  };
+
+  const canNext1=form.name&&form.email&&form.date&&form.guests;
+  const reset=()=>{setSubmitted(false);setStep(1);setForm({name:"",email:"",phone:"",date:"",time:"",guests:"",occasion:"",notes:"",alcohol:""});setSelectedPkg(null);setFoodItems({});setSubmitError("");};
+
+  if(submitted)return(
+    <div style={{maxWidth:560,margin:"60px auto",padding:"0 24px",textAlign:"center"}}>
+      <div style={{width:80,height:80,borderRadius:"50%",background:C.green+"20",border:`2px solid ${C.green}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:36,margin:"0 auto 24px"}}>✓</div>
+      <h2 style={{fontSize:28,fontWeight:800,color:C.white,margin:"0 0 10px"}}>Request Received!</h2>
+      <p style={{color:C.muted,lineHeight:1.8,marginBottom:32}}>Your party request is pending manager approval. We'll reach out at <strong style={{color:C.white}}>{form.email}</strong> once confirmed.</p>
+      <Card>
+        {[["Date & Time",`${fmtDate(form.date)} at ${fmtTime(form.time)}`],["Guests",form.guests],["Package",PACKAGES.find(p=>p.id===selectedPkg)?.name]].map(([l,v])=>(
+          <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:`1px solid ${C.border}`}}>
+            <span style={{color:C.muted,fontSize:13}}>{l}</span>
+            <span style={{fontWeight:600,color:l==="Package"?C.blue:C.white}}>{v}</span>
+          </div>
+        ))}
+      </Card>
+      <Btn onClick={reset} style={{marginTop:8}}>Book Another Event</Btn>
+    </div>
+  );
+
+  return(
+    <div style={{maxWidth:700,margin:"0 auto",padding:"40px 24px"}}>
+      <div style={{textAlign:"center",marginBottom:44}}>
+        <div style={{display:"inline-block",background:C.blueGlow,border:`1px solid ${C.blue}33`,borderRadius:20,padding:"5px 16px",fontSize:11,color:C.blue,fontWeight:700,letterSpacing:2,textTransform:"uppercase",marginBottom:16}}>Private Event Reservations</div>
+        <h1 style={{fontSize:36,fontWeight:800,color:C.white,margin:"0 0 12px",lineHeight:1.2}}>Book Your Party at<br/><span style={{color:C.blue}}>Baxter's Rcade</span></h1>
+        <p style={{color:C.muted,fontSize:15,lineHeight:1.7,maxWidth:480,margin:"0 auto"}}>The ultimate bar arcade experience. Fill out the form below and a manager will confirm your booking within 24 hours.</p>
+      </div>
+      <Stepper steps={["Details","Package","Food","Review"]} current={step}/>
+
+      {step===1&&(
+        <Card>
+          <SL>Step 1 — Event Details</SL>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:18}}>
+            <FInput label="Full Name" placeholder="Your full name" value={form.name} onChange={set("name")}/>
+            <FInput label="Email Address" type="email" placeholder="your@email.com" value={form.email} onChange={set("email")}/>
+            <FInput label="Phone Number" type="tel" placeholder="(555) 000-0000" value={form.phone} onChange={set("phone")}/>
+            <FInput label="Number of Guests" type="number" placeholder="How many guests?" value={form.guests} onChange={set("guests")}/>
+            <FInput label="Party Date" type="date" value={form.date} onChange={set("date")}/>
+            <FInput label="Start Time" type="time" value={form.time} onChange={set("time")}/>
+            <div style={{gridColumn:"span 2"}}>
+              <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>Occasion</label>
+              <select style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:14,outline:"none",boxSizing:"border-box"}} value={form.occasion} onChange={set("occasion")}>
+                <option value="">Select an occasion…</option>
+                {["Birthday Party","Corporate Event","Bachelor/Bachelorette","Kids Party","Holiday Party","Date Night","Just for Fun"].map(o=><option key={o}>{o}</option>)}
+              </select>
+            </div>
+            <div style={{gridColumn:"span 2"}}>
+              <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>Special Requests</label>
+              <textarea style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:14,outline:"none",boxSizing:"border-box",height:90,resize:"vertical",fontFamily:"inherit"}} placeholder="Allergies, themes, special setup requests…" value={form.notes} onChange={set("notes")}/>
+            </div>
+            <div style={{gridColumn:"span 2"}}>
+              <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>🍹 Alcohol Requests <span style={{color:C.muted,fontWeight:400,textTransform:"none",fontSize:11}}>(optional)</span></label>
+              <textarea style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:14,outline:"none",boxSizing:"border-box",height:80,resize:"vertical",fontFamily:"inherit"}} placeholder="e.g. Tito's vodka, Hennessy, Modelo, specific wines or seltzers…" value={form.alcohol} onChange={set("alcohol")}/> 
+              <div style={{fontSize:11,color:C.muted,marginTop:6}}>⚠ Alcohol requests are not guaranteed and subject to availability. Final selections confirmed by your event host.</div>
+            </div>
+          </div>
+          <div style={{display:"flex",justifyContent:"flex-end",marginTop:24}}>
+            <Btn onClick={()=>canNext1&&setStep(2)} style={{opacity:canNext1?1:.5}}>Next: Choose Package →</Btn>
+          </div>
+        </Card>
+      )}
+
+      {step===2&&(
+        <div>
+          <SL>Step 2 — Select a Package</SL>
+          {PACKAGES.map(pkg=>{
+            const sel=selectedPkg===pkg.id;
+            return(
+              <div key={pkg.id} onClick={()=>setSelectedPkg(pkg.id)} style={{background:sel?"#1C3040":C.panel,border:`2px solid ${sel?C.blue:C.border}`,borderRadius:14,padding:"20px 24px",cursor:"pointer",position:"relative",marginBottom:12,boxShadow:sel?`0 0 24px ${C.blue}22`:"none",transition:"all .2s"}}>
+                {pkg.id==="mario"&&<div style={{position:"absolute",top:-1,right:20,background:C.blue,color:C.charcoal,fontSize:10,fontWeight:800,padding:"4px 14px",borderRadius:"0 0 8px 8px",letterSpacing:1,textTransform:"uppercase"}}>Most Popular</div>}
+                <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:14}}>
+                  <div style={{display:"flex",alignItems:"center",gap:12}}>
+                    <div style={{fontSize:28}}>{pkg.emoji}</div>
+                    <div>
+                      <div style={{fontWeight:800,fontSize:17,color:sel?C.blue:C.white,marginBottom:3}}>{pkg.name}</div>
+                      <div style={{fontSize:11,color:C.muted,fontWeight:600,textTransform:"uppercase",letterSpacing:.8}}>{pkg.tag}</div>
+                    </div>
+                  </div>
+                  <div style={{fontWeight:800,color:C.yellow,fontSize:14,textAlign:"right",maxWidth:180}}>{pkg.priceLabel}</div>
+                </div>
+                <div style={{display:"flex",flexDirection:"column",gap:6}}>
+                  {pkg.perks.map(p=>(
+                    <div key={p} style={{display:"flex",alignItems:"flex-start",gap:8}}>
+                      <span style={{color:C.blue,fontWeight:700,marginTop:1,flexShrink:0}}>✓</span>
+                      <span style={{fontSize:13,color:sel?C.cream:C.muted,lineHeight:1.5}}>{p}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <div style={{display:"flex",justifyContent:"space-between",marginTop:8}}>
+            <Btn variant="ghost" onClick={()=>setStep(1)}>← Back</Btn>
+            <Btn onClick={()=>selectedPkg&&setStep(3)} style={{opacity:selectedPkg?1:.5}}>Next: Food & Drinks →</Btn>
+          </div>
+        </div>
+      )}
+
+      {step===3&&(
+        <div>
+          <SL>Step 3 — Food & Drink Add-ons</SL>
+          <p style={{color:C.muted,fontSize:13,marginBottom:24,marginTop:-12}}>Pre-select items for your party. Final counts confirmed by your event host.</p>
+          {Object.entries(FOOD_MENU).map(([cat,items])=>(
+            <div key={cat} style={{marginBottom:28}}>
+              <div style={{fontSize:12,fontWeight:800,color:C.blue,textTransform:"uppercase",letterSpacing:1.2,marginBottom:12,paddingBottom:8,borderBottom:`1px solid ${C.border}`}}>{cat}</div>
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+                {items.map(item=>{
+                  const sel=foodItems[item.id];
+                  return(
+                    <div key={item.id} onClick={()=>toggleFood(item.id)} style={{background:sel?"#1C3040":C.panelLt,border:`1px solid ${sel?C.blue:C.border}`,borderRadius:10,padding:"12px 14px",cursor:"pointer",display:"flex",justifyContent:"space-between",alignItems:"center",transition:"all .15s"}}>
+                      <div style={{display:"flex",alignItems:"center",gap:10}}>
+                        <div style={{width:18,height:18,borderRadius:4,background:sel?C.blue:"transparent",border:`2px solid ${sel?C.blue:C.border}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:10,color:C.charcoal,fontWeight:800,flexShrink:0}}>{sel?"✓":""}</div>
+                        <span style={{fontSize:13,color:sel?C.white:C.mutedLt,fontWeight:sel?600:400}}>{item.name}</span>
+                      </div>
+                      <span style={{fontWeight:700,color:C.yellow,fontSize:13,marginLeft:8}}>${item.price}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+          {foodTotal>0&&<div style={{background:"#1C3040",border:`1px solid ${C.blue}55`,borderRadius:10,padding:"14px 18px",display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}><span style={{color:C.blue,fontWeight:700}}>Food & Drinks Subtotal</span><span style={{color:C.yellow,fontWeight:800,fontSize:16}}>${foodTotal}</span></div>}
+          <div style={{display:"flex",justifyContent:"space-between",marginTop:16}}>
+            <Btn variant="ghost" onClick={()=>setStep(2)}>← Back</Btn>
+            <Btn onClick={()=>setStep(4)}>Next: Review →</Btn>
+          </div>
+        </div>
+      )}
+
+      {step===4&&(
+        <Card>
+          <SL>Step 4 — Review & Submit</SL>
+          {[["Full Name",form.name],["Email",form.email],["Phone",form.phone],["Date",fmtDate(form.date)],["Time",fmtTime(form.time)],["Guests",form.guests],["Occasion",form.occasion]].filter(([,v])=>v).map(([l,v])=>(
+            <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"12px 0",borderBottom:`1px solid ${C.border}`}}>
+              <span style={{color:C.muted,fontSize:13}}>{l}</span>
+              <span style={{fontWeight:600,color:C.white}}>{v}</span>
+            </div>
+          ))}
+          <div style={{display:"flex",justifyContent:"space-between",padding:"12px 0",borderBottom:`1px solid ${C.border}`}}>
+            <span style={{color:C.muted,fontSize:13}}>Package</span>
+            <span style={{fontWeight:700,color:C.blue}}>{PACKAGES.find(p=>p.id===selectedPkg)?.name}</span>
+          </div>
+          <div style={{display:"flex",justifyContent:"space-between",padding:"12px 0",borderBottom:`1px solid ${C.border}`}}>
+            <span style={{color:C.muted,fontSize:13}}>Pricing</span>
+            <span style={{fontWeight:600,color:C.yellow}}>{PACKAGES.find(p=>p.id===selectedPkg)?.priceLabel}</span>
+          </div>
+          {foodTotal>0&&<div style={{display:"flex",justifyContent:"space-between",padding:"12px 0",borderBottom:`1px solid ${C.border}`}}><span style={{color:C.muted,fontSize:13}}>Food Add-ons</span><span style={{fontWeight:600,color:C.white}}>${foodTotal}</span></div>}
+          {form.notes&&<div style={{padding:"12px 0",borderBottom:`1px solid ${C.border}`}}><span style={{color:C.muted,fontSize:13,display:"block",marginBottom:4}}>Special Requests</span><span style={{fontSize:13,color:C.cream,fontStyle:"italic"}}>{form.notes}</span></div>}
+          {form.alcohol&&<div style={{padding:"12px 0",borderBottom:`1px solid ${C.border}`}}><span style={{color:C.muted,fontSize:13,display:"block",marginBottom:4}}>Alcohol Requests</span><span style={{fontSize:13,color:C.cream,fontStyle:"italic"}}>{form.alcohol}</span><span style={{fontSize:11,color:C.yellow,display:"block",marginTop:4}}>⚠ Subject to availability — not guaranteed</span></div>}
+          <div style={{background:C.charcoal,borderRadius:10,padding:"14px 18px",margin:"16px 0 20px",border:`1px solid ${C.border}`}}>
+            <p style={{fontSize:12,color:C.muted,margin:0,lineHeight:1.9}}>
+              📋 <strong style={{color:C.mutedLt}}>This is an estimate only.</strong> All prices, food selections, and alcohol requests are subject to change and must be confirmed with your event host.<br/>
+              ✅ Your booking is pending manager approval. A deposit may be required before confirmation.<br/>
+              📧 You will receive an email within 24 hours of submission.
+            </p>
+          </div>
+          <div style={{display:"flex",justifyContent:"space-between"}}>
+            <Btn variant="ghost" onClick={()=>setStep(3)}>← Back</Btn>
+            <Btn onClick={handleSubmit} style={{opacity:submitting?.6:1}}>
+              {submitting?"Submitting…":"Submit Party Request →"}
+            </Btn>
+          </div>
+          {submitError&&<div style={{color:C.red,fontSize:13,marginTop:12,textAlign:"center",fontWeight:600}}>{submitError}</div>}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function CalendarView({bookings}){
+  const today=new Date();
+  const[month,setMonth]=useState(today.getMonth());
+  const[year,setYear]=useState(today.getFullYear());
+  const monthNames=["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const days=new Date(year,month+1,0).getDate();
+  const startDay=new Date(year,month,1).getDay();
+  const prev=()=>{if(month===0){setMonth(11);setYear(y=>y-1);}else setMonth(m=>m-1);};
+  const next=()=>{if(month===11){setMonth(0);setYear(y=>y+1);}else setMonth(m=>m+1);};
+  const byDay={};
+  bookings.forEach(b=>{
+    if(b.status==="declined")return;
+    const[by,bm,bd]=b.date.split("-").map(Number);
+    if(bm-1===month&&by===year){if(!byDay[bd])byDay[bd]=[];byDay[bd].push(b);}
+  });
+  const cells=[...Array(startDay).fill(null),...Array.from({length:days},(_,i)=>i+1)];
+  return(
+    <div>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:24}}>
+        <Btn variant="ghost" onClick={prev} style={{padding:"8px 16px"}}>‹</Btn>
+        <div style={{fontWeight:800,fontSize:18,color:C.white}}>{monthNames[month]} {year}</div>
+        <Btn variant="ghost" onClick={next} style={{padding:"8px 16px"}}>›</Btn>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2,marginBottom:6}}>
+        {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(d=><div key={d} style={{textAlign:"center",fontSize:11,color:C.muted,fontWeight:700,padding:"6px 0",textTransform:"uppercase",letterSpacing:.8}}>{d}</div>)}
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",gap:2}}>
+        {cells.map((d,i)=>{
+          const events=byDay[d]||[];
+          const has=events.length>0;
+          return(
+            <div key={i} style={{minHeight:72,background:d?(has?"#1C2A35":C.panelLt):"transparent",border:d?`1px solid ${has?C.blue+"55":C.border}`:"none",borderRadius:8,padding:"8px 6px"}}>
+              {d&&<>
+                <div style={{fontSize:12,fontWeight:has?800:400,color:has?C.blue:C.muted,marginBottom:4}}>{d}</div>
+                {events.map(b=><div key={b.id} style={{background:SC[b.status]+"25",border:`1px solid ${SC[b.status]}50`,borderRadius:4,padding:"2px 5px",marginBottom:2,fontSize:9,color:SC[b.status],fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{fmtTime(b.time)}·{b.name.split(" ")[0]}</div>)}
+              </>}
+            </div>
+          );
+        })}
+      </div>
+      <div style={{display:"flex",gap:16,marginTop:16,justifyContent:"flex-end"}}>
+        {[["approved","Approved"],["pending","Pending"]].map(([s,l])=>(
+          <div key={s} style={{display:"flex",alignItems:"center",gap:6}}>
+            <div style={{width:10,height:10,borderRadius:2,background:SC[s]}}/>
+            <span style={{fontSize:11,color:C.muted,fontWeight:600}}>{l}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ManagerView(){
+  const[bookings,setBookings]=useState([]);
+  const[loading,setLoading]=useState(true);
+  const[tab,setTab]=useState("requests");
+  const[selected,setSelected]=useState(null);
+  const[filter,setFilter]=useState("all");
+
+  useEffect(()=>{
+    loadBookings();
+    const interval=setInterval(loadBookings,15000);
+    return()=>clearInterval(interval);
+  },[]);
+
+  const loadBookings=async()=>{
+    try{const data=await db.getAll();setBookings(data);}
+    catch(e){console.error(e);}
+    setLoading(false);
+  };
+
+  const update=async(id,status)=>{
+    try{
+      await db.updateStatus(id,status);
+      setBookings(bs=>bs.map(b=>b.id===id?{...b,status}:b));
+      if(selected?.id===id)setSelected(s=>({...s,status}));
+    }catch(e){console.error(e);}
+  };
+  const filtered=filter==="all"?bookings:bookings.filter(b=>b.status===filter);
+  const pending=bookings.filter(b=>b.status==="pending").length;
+
+  if(loading)return(
+    <div style={{textAlign:"center",padding:"80px 24px",color:C.muted}}>
+      <div style={{fontSize:32,marginBottom:12}}>⏳</div>
+      <div style={{fontWeight:600}}>Loading bookings…</div>
+    </div>
+  );
+
+  return(
+    <div style={{maxWidth:1040,margin:"0 auto",padding:"40px 24px"}}>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-end",marginBottom:32}}>
+        <div>
+          <SL>Manager Dashboard</SL>
+          <h2 style={{fontSize:28,fontWeight:800,color:C.white,margin:0}}>Party Bookings</h2>
+        </div>
+        <div style={{display:"flex",gap:8}}>
+          {[["requests","📋 Requests"],["calendar","📅 Calendar"]].map(([t,label])=>(
+            <button key={t} onClick={()=>setTab(t)} style={{background:tab===t?C.blue:C.panelLt,color:tab===t?C.charcoal:C.muted,border:`1px solid ${tab===t?C.blue:C.border}`,borderRadius:8,padding:"9px 18px",cursor:"pointer",fontWeight:700,fontSize:13,transition:"all .2s"}}>{label}</button>
+          ))}
+        </div>
+      </div>
+
+      <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:14,marginBottom:28}}>
+        {[{label:"Awaiting Approval",value:bookings.filter(b=>b.status==="pending").length,color:C.yellow},{label:"Confirmed Events",value:bookings.filter(b=>b.status==="approved").length,color:C.green},{label:"Total Requests",value:bookings.length,color:C.blue}].map(s=>(
+          <div key={s.label} style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:14,padding:"22px 24px",borderLeft:`3px solid ${s.color}`}}>
+            <div style={{fontSize:32,fontWeight:800,color:s.color,marginBottom:4}}>{s.value}</div>
+            <div style={{fontSize:12,color:C.muted,fontWeight:600,textTransform:"uppercase",letterSpacing:.8}}>{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      {tab==="calendar"&&<Card><CalendarView bookings={bookings}/></Card>}
+
+      {tab==="requests"&&<>
+        <div style={{display:"flex",gap:8,marginBottom:16}}>
+          {["all","pending","approved","declined"].map(f=>(
+            <button key={f} onClick={()=>setFilter(f)} style={{background:filter===f?C.blue:C.panelLt,color:filter===f?C.charcoal:C.muted,border:`1px solid ${filter===f?C.blue:C.border}`,borderRadius:20,padding:"6px 18px",cursor:"pointer",fontWeight:700,fontSize:12,textTransform:"capitalize",transition:"all .2s"}}>
+              {f}{f==="pending"&&pending>0?` (${pending})`:""}</button>
+          ))}
+        </div>
+        <div style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:14,overflow:"hidden"}}>
+          <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead>
+              <tr style={{background:C.panelLt}}>
+                {["Guest","Date","Guests","Package","Status","Actions"].map(h=>(
+                  <th key={h} style={{textAlign:"left",fontSize:10,color:C.muted,fontWeight:800,textTransform:"uppercase",letterSpacing:1,padding:"14px 18px",borderBottom:`1px solid ${C.border}`}}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((b,idx)=>(
+                <tr key={b.id} style={{background:idx%2===0?C.panel:C.panelLt+"88"}}>
+                  <td style={{padding:"16px 18px"}}><div style={{fontWeight:700,color:C.white,fontSize:14}}>{b.name}</div><div style={{fontSize:12,color:C.muted,marginTop:2}}>{b.occasion}</div></td>
+                  <td style={{padding:"16px 18px"}}><div style={{fontWeight:600,color:C.cream,fontSize:13}}>{fmtDate(b.date)}</div><div style={{fontSize:12,color:C.muted}}>{fmtTime(b.time)}</div></td>
+                  <td style={{padding:"16px 18px",color:C.mutedLt,fontWeight:600}}>{b.guests}</td>
+                  <td style={{padding:"16px 18px"}}><div style={{fontSize:13,color:C.blue,fontWeight:700}}>{getPkgName(b.package)}</div><div style={{fontSize:11,color:C.muted,marginTop:2}}>{PACKAGES.find(p=>p.id===b.package)?.priceLabel}</div></td>
+                  <td style={{padding:"16px 18px"}}><Badge status={b.status}/></td>
+                  <td style={{padding:"16px 18px"}}>
+                    <div style={{display:"flex",gap:6}}>
+                      <button onClick={()=>setSelected(b)} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.mutedLt,borderRadius:6,padding:"6px 14px",cursor:"pointer",fontWeight:600,fontSize:12}}>View</button>
+                      {b.status==="pending"&&<>
+                        <button onClick={()=>update(b.id,"approved")} style={{background:C.green+"20",border:`1px solid ${C.green}50`,color:C.green,borderRadius:6,padding:"6px 12px",cursor:"pointer",fontWeight:700,fontSize:12}}>✓</button>
+                        <button onClick={()=>update(b.id,"declined")} style={{background:C.red+"20",border:`1px solid ${C.red}50`,color:C.red,borderRadius:6,padding:"6px 12px",cursor:"pointer",fontWeight:700,fontSize:12}}>✗</button>
+                      </>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {filtered.length===0&&<div style={{textAlign:"center",padding:"48px 24px",color:C.muted}}><div style={{fontSize:32,marginBottom:12}}>📭</div><div style={{fontWeight:600}}>No {filter==="all"?"":filter} bookings yet</div></div>}
+        </div>
+      </>}
+
+      {selected&&(
+        <div onClick={()=>setSelected(null)} style={{position:"fixed",inset:0,background:C.overlay,display:"flex",alignItems:"center",justifyContent:"center",zIndex:200,padding:20}}>
+          <div onClick={e=>e.stopPropagation()} style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:16,maxWidth:500,width:"100%",maxHeight:"90vh",overflowY:"auto",padding:28}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+              <div><div style={{fontWeight:800,fontSize:20,color:C.white,marginBottom:8}}>{selected.name}</div><Badge status={selected.status}/></div>
+              <button onClick={()=>setSelected(null)} style={{background:"none",border:"none",color:C.muted,fontSize:24,cursor:"pointer",lineHeight:1}}>×</button>
+            </div>
+            {[["Email",selected.email],["Phone",selected.phone],["Date",fmtDate(selected.date)],["Time",fmtTime(selected.time)],["Guests",selected.guests],["Occasion",selected.occasion]].map(([l,v])=>(
+              <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"11px 0",borderBottom:`1px solid ${C.border}`}}>
+                <span style={{color:C.muted,fontSize:13}}>{l}</span><span style={{fontWeight:600,color:C.white}}>{v}</span>
+              </div>
+            ))}
+            <div style={{padding:"11px 0",borderBottom:`1px solid ${C.border}`}}>
+              <span style={{color:C.muted,fontSize:13}}>Package</span>
+              <div style={{fontWeight:700,color:C.blue,marginTop:4}}>{getPkgName(selected.package)}</div>
+              <div style={{fontSize:12,color:C.yellow,marginTop:2}}>{PACKAGES.find(p=>p.id===selected.package)?.priceLabel}</div>
+            </div>
+            {selected.food&&selected.food.length>0&&(
+              <div style={{padding:"11px 0",borderBottom:`1px solid ${C.border}`}}>
+                <span style={{color:C.muted,fontSize:13}}>Food & Drinks</span>
+                {(selected.food||[]).map(id=><div key={id} style={{fontSize:13,color:C.cream,marginTop:5}}>· {getFoodName(id)}</div>)}
+                <div style={{marginTop:8,fontWeight:700,color:C.yellow,fontSize:13}}>Subtotal: ${getFoodPrice(selected.food||[])}</div>
+              </div>
+            )}
+            {selected.notes&&<div style={{padding:"11px 0",borderBottom:`1px solid ${C.border}`}}><span style={{color:C.muted,fontSize:13}}>Special Requests</span><div style={{fontSize:13,color:C.cream,marginTop:4,fontStyle:"italic",lineHeight:1.6}}>{selected.notes}</div></div>}
+            {selected.alcohol&&<div style={{padding:"11px 0"}}><span style={{color:C.muted,fontSize:13}}>🍹 Alcohol Requests</span><div style={{fontSize:13,color:C.cream,marginTop:4,fontStyle:"italic",lineHeight:1.6}}>{selected.alcohol}</div><div style={{fontSize:11,color:C.yellow,marginTop:4}}>⚠ Subject to availability</div></div>}
+            {selected.status==="pending"&&(
+              <div style={{display:"flex",gap:10,marginTop:20}}>
+                <button onClick={()=>{update(selected.id,"approved");setSelected(null);}} style={{flex:1,background:C.green,color:C.white,border:"none",borderRadius:8,padding:12,fontWeight:700,fontSize:14,cursor:"pointer"}}>✓ Approve</button>
+                <button onClick={()=>{update(selected.id,"declined");setSelected(null);}} style={{flex:1,background:C.red,color:C.white,border:"none",borderRadius:8,padding:12,fontWeight:700,fontSize:14,cursor:"pointer"}}>✗ Decline</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LoginView({onLogin}){
+  const[username,setUsername]=useState("");
+  const[pin,setPin]=useState("");
+  const[error,setError]=useState("");
+  const[shake,setShake]=useState(false);
+  const[users]=useState(()=>{try{return JSON.parse(localStorage.getItem("baxters_users"))||DEFAULT_USERS;}catch{return DEFAULT_USERS;}});
+  const handleLogin=()=>{
+    const match=users.find(u=>u.id===username.trim().toLowerCase()&&u.pin===pin.trim());
+    if(match){onLogin(match,users);}
+    else{setError("Incorrect username or PIN.");setPin("");setShake(true);setTimeout(()=>setShake(false),500);}
+  };
+  return(
+    <div style={{minHeight:"calc(100vh - 64px)",display:"flex",alignItems:"center",justifyContent:"center",padding:20}}>
+      <div style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:16,padding:"40px 36px",maxWidth:380,width:"100%",textAlign:"center",transform:shake?"translateX(-6px)":"none",transition:shake?"transform .05s":"transform .1s"}}>
+        <div style={{width:60,height:60,borderRadius:"50%",background:C.blueGlow,border:`2px solid ${C.blue}44`,display:"flex",alignItems:"center",justifyContent:"center",margin:"0 auto 20px",fontSize:26}}>🔐</div>
+        <div style={{fontFamily:"'Rajdhani',sans-serif",fontSize:20,fontWeight:700,color:C.blue,letterSpacing:2,marginBottom:4}}>BAXTER'S <span style={{color:C.wood}}>R</span>CADE</div>
+        <div style={{fontSize:12,color:C.muted,fontWeight:600,textTransform:"uppercase",letterSpacing:1.5,marginBottom:32}}>Staff Portal</div>
+        <div style={{textAlign:"left",marginBottom:14}}>
+          <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>Username</label>
+          <input style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:14,outline:"none",boxSizing:"border-box"}} placeholder="Enter username" value={username} onChange={e=>setUsername(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()}/>
+        </div>
+        <div style={{textAlign:"left",marginBottom:22}}>
+          <label style={{fontSize:11,color:C.muted,fontWeight:700,textTransform:"uppercase",letterSpacing:1,display:"block",marginBottom:6}}>PIN</label>
+          <input style={{width:"100%",background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"11px 14px",color:C.white,fontSize:22,outline:"none",boxSizing:"border-box",letterSpacing:10,textAlign:"center"}} type="password" placeholder="••••" maxLength={4} value={pin} onChange={e=>setPin(e.target.value)} onKeyDown={e=>e.key==="Enter"&&handleLogin()}/>
+        </div>
+        {error&&<div style={{color:C.red,fontSize:13,marginBottom:14,fontWeight:600}}>{error}</div>}
+        <button onClick={handleLogin} style={{width:"100%",background:`linear-gradient(135deg,${C.blue},${C.blueDk})`,color:C.charcoal,border:"none",borderRadius:8,padding:13,fontWeight:800,fontSize:15,cursor:"pointer",letterSpacing:.5}}>Sign In</button>
+        <div style={{fontSize:11,color:C.muted,marginTop:20}}>Contact your administrator to reset your PIN.</div>
+      </div>
+    </div>
+  );
+}
+
+function SettingsView({users,setUsers}){
+  const[pins,setPins]=useState({joshua:"",brian:"",tiffany:""});
+  const[saved,setSaved]=useState("");
+  const[error,setError]=useState("");
+  const changePin=(userId)=>{
+    const newPin=pins[userId]?.trim();
+    if(!/^\d{4}$/.test(newPin)){setError("PIN must be exactly 4 digits.");return;}
+    const updated=users.map(u=>u.id===userId?{...u,pin:newPin}:u);
+    setUsers(updated);
+    try{localStorage.setItem("baxters_users",JSON.stringify(updated));}catch{}
+    setPins(p=>({...p,[userId]:""}));
+    setSaved(`PIN updated for @${userId}`);setError("");
+    setTimeout(()=>setSaved(""),3000);
+  };
+  return(
+    <div style={{maxWidth:520,margin:"0 auto",padding:"40px 24px"}}>
+      <SL>Account Settings</SL>
+      <h2 style={{fontSize:26,fontWeight:800,color:C.white,margin:"0 0 8px"}}>Manage PINs</h2>
+      <p style={{color:C.muted,marginBottom:32,fontSize:13,lineHeight:1.7}}>Update manager PINs below. All PINs must be exactly 4 digits.</p>
+      {saved&&<div style={{background:C.green+"18",border:`1px solid ${C.green}40`,borderRadius:10,padding:"12px 18px",color:C.green,fontSize:13,fontWeight:600,marginBottom:16}}>✓ {saved}</div>}
+      {error&&<div style={{background:C.red+"18",border:`1px solid ${C.red}40`,borderRadius:10,padding:"12px 18px",color:C.red,fontSize:13,fontWeight:600,marginBottom:16}}>⚠ {error}</div>}
+      {users.map(u=>(
+        <div key={u.id} style={{background:C.panel,border:`1px solid ${C.border}`,borderRadius:12,padding:"18px 20px",marginBottom:12,display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>
+          <div style={{flex:1}}><div style={{fontWeight:700,color:C.white,marginBottom:2}}>@{u.id}</div><div style={{fontSize:11,color:C.muted}}>Manager Account</div></div>
+          <input style={{width:110,background:C.charcoal,border:`1px solid ${C.border}`,borderRadius:8,padding:"9px 14px",color:C.white,fontSize:18,outline:"none",textAlign:"center",letterSpacing:8}} type="password" maxLength={4} placeholder="••••" value={pins[u.id]||""} onChange={e=>setPins(p=>({...p,[u.id]:e.target.value}))}/>
+          <button onClick={()=>changePin(u.id)} style={{background:`linear-gradient(135deg,${C.blue},${C.blueDk})`,color:C.charcoal,border:"none",borderRadius:8,padding:"10px 20px",fontWeight:700,fontSize:13,cursor:"pointer"}}>Save</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function App(){
+  const[page,setPage]=useState("customer");
+  const[mgTab,setMgTab]=useState("requests");
+  const[loggedIn,setLoggedIn]=useState(false);
+  const[currentUser,setCurrentUser]=useState(null);
+  const[users,setUsers]=useState(DEFAULT_USERS);
+  const login=(user,allUsers)=>{setCurrentUser(user);setUsers(allUsers);setLoggedIn(true);setPage("manager");setMgTab("requests");};
+  const logout=()=>{setLoggedIn(false);setCurrentUser(null);setPage("customer");};
+
+  const navBtn=(active)=>({background:active?C.blueGlow:"transparent",color:active?C.blue:C.muted,border:`1px solid ${active?C.blue+"55":"transparent"}`,borderRadius:8,padding:"7px 18px",cursor:"pointer",fontWeight:600,fontSize:13,transition:"all .2s"});
+
+  return(
+    <div style={{minHeight:"100vh",background:C.charcoal,color:C.cream,fontFamily:"'Inter',sans-serif",fontSize:15}}>
+      <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@700&family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet"/>
+      <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+      <nav style={{background:C.panel,borderBottom:`1px solid ${C.border}`,padding:"0 28px",display:"flex",alignItems:"center",justifyContent:"space-between",height:64,position:"sticky",top:0,zIndex:100}}>
+        <div style={{fontFamily:"'Rajdhani',sans-serif",fontSize:22,fontWeight:700,color:C.blue,letterSpacing:2,display:"flex",alignItems:"center",gap:2}}>
+          BAXTER'S <span style={{color:C.wood,margin:"0 2px"}}>·</span> RCADE
+          <span style={{fontSize:10,color:C.muted,fontWeight:400,marginLeft:10,letterSpacing:1.5,textTransform:"uppercase"}}>Events</span>
+        </div>
+        <div style={{display:"flex",gap:6,alignItems:"center"}}>
+          <button style={navBtn(page==="customer")} onClick={()=>setPage("customer")}>Book a Party</button>
+          {!loggedIn
+            ?<button style={navBtn(page==="login")} onClick={()=>setPage("login")}>Staff Login</button>
+            :<>
+              <button style={navBtn(page==="manager"&&mgTab!=="settings")} onClick={()=>{setPage("manager");setMgTab("requests");}}>Dashboard</button>
+              <button style={navBtn(mgTab==="settings")} onClick={()=>{setPage("manager");setMgTab("settings");}}>Settings</button>
+              <div style={{width:1,height:20,background:C.border,margin:"0 4px"}}/>
+              <span style={{fontSize:12,color:C.muted}}>@{currentUser?.id}</span>
+              <button onClick={logout} style={{background:C.red+"18",color:C.red,border:`1px solid ${C.red}40`,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontWeight:700,fontSize:12}}>Sign Out</button>
+            </>
+          }
+        </div>
+      </nav>
+      {page==="customer"&&<CustomerView/>}
+      {page==="login"&&<LoginView onLogin={login}/>}
+      {page==="manager"&&!loggedIn&&<LoginView onLogin={login}/>}
+      {page==="manager"&&loggedIn&&mgTab==="settings"&&<SettingsView users={users} setUsers={setUsers}/>}
+      {page==="manager"&&loggedIn&&mgTab!=="settings"&&<ManagerView/>}
+    </div>
+  );
+}
